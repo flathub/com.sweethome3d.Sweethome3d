@@ -125,6 +125,10 @@
                     "path": "keep-plugin-key-bindings-of-3d-view.patch"
                 },
                 {
+                    "type": "patch",
+                    "path": "scale-custom-cursors-to-cursor-theme-size.patch"
+                },
+                {
                     "type": "file",
                     "path": "com.sweethome3d.Sweethome3d.desktop"
                 },
