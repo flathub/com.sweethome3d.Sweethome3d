@@ -1,0 +1,72 @@
+From 6de5621fc8e9c398dc0aca731cac28e845eecc17 Mon Sep 17 00:00:00 2001
+From: Vaarlion <59558433+Vaarlion@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 13:14:07 +0100
+Subject: [PATCH] Render furniture icons off screen under Wayland
+
+On Linux, ModelPreviewComponent builds the icon of an imported model by
+capturing its on-screen 3D canvas with java.awt.Robot. Under a Wayland
+session the application runs through XWayland, which cannot read back
+OpenGL surfaces: the capture returns uninitialised buffer content, so
+every imported piece of furniture got a noise image as icon. With Java
+21+, Robot captures go through the desktop portal instead and pop up a
+remote desktop authorisation dialog at each import.
+
+Use the existing off screen rendering path (already used under macOS)
+when a Wayland session is detected (WAYLAND_DISPLAY or
+XDG_SESSION_TYPE=wayland). Component3DManager still probes off screen
+support and falls back to Robot when it is unavailable.
+
+Detection can be forced with -Dcom.eteks.sweethome3d.j3d.waylandIconCapture=true|false.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../swing/ModelPreviewComponent.java          | 25 +++++++++++++++++--
+ 1 file changed, 23 insertions(+), 2 deletions(-)
+
+diff --git a/src/com/eteks/sweethome3d/swing/ModelPreviewComponent.java b/src/com/eteks/sweethome3d/swing/ModelPreviewComponent.java
+index 539f23d..cf044c8 100644
+--- a/src/com/eteks/sweethome3d/swing/ModelPreviewComponent.java
++++ b/src/com/eteks/sweethome3d/swing/ModelPreviewComponent.java
+@@ -1362,9 +1362,12 @@ public class ModelPreviewComponent extends JComponent {
+       }
+       // Under Linux and Windows, create canvas 3D images from captures shot with Robot
+       // because handling off screen 3D images may cause some crash problems under Linux
+-      // and doesn't refresh images correctly in some cases under Windows
++      // and doesn't refresh images correctly in some cases under Windows.
++      // Under a Wayland session, Robot reads through XWayland which can't read back
++      // OpenGL surfaces and returns garbage pixels: use off screen images instead
+       Component3DManager manager3D = Component3DManager.getInstance();
+-      boolean useScreenShot = (OperatingSystem.isLinux() || OperatingSystem.isWindows()) && !Boolean.getBoolean("com.eteks.sweethome3d.j3d.useOffScreen3DView")
++      boolean useScreenShot = (OperatingSystem.isLinux() && !isWaylandSession() || OperatingSystem.isWindows())
++              && !Boolean.getBoolean("com.eteks.sweethome3d.j3d.useOffScreen3DView")
+           || !manager3D.isOffScreenImageSupported();
+       imageWithWhiteBackgound = useScreenShot
+           ? new Robot().createScreenCapture(new Rectangle(component3DOrigin, this.component3D.getSize()))
+@@ -1425,6 +1428,24 @@ public class ModelPreviewComponent extends JComponent {
+     }
+   }
+ 
++  /**
++   * Returns <code>true</code> if this program runs in a Wayland session (through XWayland).
++   * Can be forced with <code>com.eteks.sweethome3d.j3d.waylandIconCapture</code> system property
++   * set to <code>true</code> or <code>false</code>.
++   */
++  private static boolean isWaylandSession() {
++    try {
++      String forced = System.getProperty("com.eteks.sweethome3d.j3d.waylandIconCapture");
++      if (forced != null) {
++        return Boolean.parseBoolean(forced);
++      }
++      return System.getenv("WAYLAND_DISPLAY") != null
++          || "wayland".equalsIgnoreCase(System.getenv("XDG_SESSION_TYPE"));
++    } catch (SecurityException ex) {
++      return false;
++    }
++  }
++
+   /**
+    * Returns a temporary content of the icon matching the displayed view.
+    */
+-- 
+2.56.1
+

@@ -1,0 +1,43 @@
+From 2457581b3041812b04063d0658ca9b69ab6f273d Mon Sep 17 00:00:00 2001
+From: Vaarlion <59558433+Vaarlion@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 15:04:41 +0100
+Subject: [PATCH] Keep plug-in key bindings of the 3D view on multi-screen
+ setups
+
+With more than one screen, the 3D canvas is created only once the view
+is shown, after plug-ins were initialized. createComponent3D then ran
+createActions() and installKeyboardActions() a second time, resetting
+the 3D view input map and replacing bindings plug-ins had installed:
+Escape no longer ended a wiring with Wirings (or a dimension with
+DimensionLines3D). With a single screen the canvas is created in the
+constructor, before plug-ins, which hid the problem.
+
+The constructor already installs actions, key bindings and focus border
+with the same controller, so don't install them again.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/com/eteks/sweethome3d/swing/HomeComponent3D.java | 7 ++-----
+ 1 file changed, 2 insertions(+), 5 deletions(-)
+
+diff --git a/src/com/eteks/sweethome3d/swing/HomeComponent3D.java b/src/com/eteks/sweethome3d/swing/HomeComponent3D.java
+index 1a9a946..64f9a04 100644
+--- a/src/com/eteks/sweethome3d/swing/HomeComponent3D.java
++++ b/src/com/eteks/sweethome3d/swing/HomeComponent3D.java
+@@ -576,11 +576,8 @@ public class HomeComponent3D extends JComponent implements View3D, Printable {
+         preferences.addPropertyChangeListener(UserPreferences.Property.EDITING_IN_3D_VIEW_ENABLED,
+             preferencesChangeListener);
+       }
+-      createActions(controller);
+-      installKeyboardActions();
+-      // Let this component manage focus
+-      setFocusable(true);
+-      SwingTools.installFocusBorder(this);
++      // Actions, key bindings and focus border are installed once by the constructor:
++      // installing them again here would replace the bindings that plug-ins added meanwhile
+     }
+ 
+     if (preferences != null) {
+-- 
+2.56.1
+

@@ -3,6 +3,9 @@
     "runtime": "org.freedesktop.Platform",
     "runtime-version": "25.08",
     "sdk": "org.freedesktop.Sdk",
+    "sdk-extensions": [
+        "org.freedesktop.Sdk.Extension.openjdk25"
+    ],
     "command": "SweetHome3D",
     "finish-args": [
         "--share=ipc",
@@ -57,17 +60,37 @@
             ]
         },
         {
-            "name": "sweethome3d",
+            "name": "openjdk",
             "buildsystem": "simple",
             "build-commands": [
-                "mkdir -p /app/lib/",
-                "cp -r ./SweetHome3D/ /app/lib/sweethome3d/",
+                "/usr/lib/sdk/openjdk25/install.sh"
+            ]
+        },
+        {
+            "name": "sweethome3d",
+            "buildsystem": "simple",
+            "build-options": {
+                "env": {
+                    "PATH": "/app/bin:/usr/bin:/usr/lib/sdk/openjdk25/bin",
+                    "JAVA_HOME": "/usr/lib/sdk/openjdk25/jvm/openjdk-25"
+                }
+            },
+            "build-commands": [
+                "ant application furniture textures examples help jogl-java3d",
+                "mkdir -p /app/lib/sweethome3d/lib/java3d-1.6 /app/lib/sweethome3d/lib/yafaray",
+                "install -m755 install/linux/SweetHome3D install/linux/SweetHome3D-Java3D-1_5_2 /app/lib/sweethome3d/",
+                "cp build/SweetHome3D.jar build/Furniture.jar build/Textures.jar build/Examples.jar build/Help.jar lib/*.jar libtest/jnlp.jar lib/linux/x64/*.so /app/lib/sweethome3d/lib/",
+                "cp lib/java3d-1.6/*.jar build/java3d-1.6/jogl-java3d.jar lib/java3d-1.6/linux/amd64/*.so /app/lib/sweethome3d/lib/java3d-1.6/",
+                "rm /app/lib/sweethome3d/lib/java3d-1.6/jogl-all.jar",
+                "cp -r lib/yafaray/linux/x64/. /app/lib/sweethome3d/lib/yafaray/",
+                "cp COPYING.TXT LICENSE.TXT THIRDPARTY-LICENSE-*.TXT THIRDPARTY-LICENSE-*.HTML /app/lib/sweethome3d/",
+                "ln -s /app/jre /app/lib/sweethome3d/runtime",
                 "mkdir -p /app/bin/",
                 "gcc -o get-scale get-scale.c `pkg-config --libs --cflags gtk+-3.0`",
                 "mv get-scale /app/bin/",
                 "install -m755 launcher.sh /app/bin/SweetHome3D",
                 "sh patch-jre-print.sh",
-                "install -m0644 -D ./SweetHome3D/SweetHome3DIcon.png /app/share/icons/hicolor/256x256/apps/${FLATPAK_ID}.png",
+                "install -m0644 -D src/com/eteks/sweethome3d/swing/resources/aboutIcon.png /app/share/icons/hicolor/128x128/apps/${FLATPAK_ID}.png",
                 "install -Dm644 com.sweethome3d.Sweethome3d.desktop /app/share/applications/com.sweethome3d.Sweethome3d.desktop",
                 "install -Dm644 com.sweethome3d.Sweethome3d.metainfo.xml /app/share/metainfo/com.sweethome3d.Sweethome3d.metainfo.xml",
                 "mkdir -p /app/share/mime/packages/",
@@ -80,23 +103,26 @@
                     "only-arches": [
                         "x86_64"
                     ],
-                    "sha256": "53487eed09650d5cd4310733e3ec80434633ed9df372793acd6fab2c319c2322",
-                    "url": "https://downloads.sourceforge.net/project/sweethome3d/SweetHome3D/SweetHome3D-7.5/SweetHome3D-7.5-linux-x64.tgz",
-                    "dest": "SweetHome3D",
+                    "url": "https://downloads.sourceforge.net/project/sweethome3d/SweetHome3D-source/SweetHome3D-7.6.1-src/SweetHome3D-7.6.1-src.zip",
+                    "sha256": "b82de76095b2b07fcab59637dc16bd8cd1c92e6208ed18b5e37a5d2a304beee6",
                     "x-checker-data": {
                         "type": "html",
                         "url": "https://www.sweethome3d.com/history.jsp",
                         "version-pattern": "</a>Version \n        ([\\d\\.-]*), ",
-                        "url-template": "https://downloads.sourceforge.net/project/sweethome3d/SweetHome3D/SweetHome3D-$version/SweetHome3D-$version-linux-x64.tgz"
+                        "url-template": "https://downloads.sourceforge.net/project/sweethome3d/SweetHome3D-source/SweetHome3D-$version-src/SweetHome3D-$version-src.zip"
                     }
                 },
                 {
                     "type": "patch",
-                    "path": "0001-Force-Java2D-to-use-OpenGL.patch"
+                    "path": "launchers-java-runtime-and-hidpi.patch"
                 },
                 {
                     "type": "patch",
-                    "path": "0001-Use-get-scale-to-apply-a-scaling-factor.patch"
+                    "path": "render-icons-off-screen-under-wayland.patch"
+                },
+                {
+                    "type": "patch",
+                    "path": "keep-plugin-key-bindings-of-3d-view.patch"
                 },
                 {
                     "type": "file",
