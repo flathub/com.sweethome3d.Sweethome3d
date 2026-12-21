@@ -1,0 +1,101 @@
+From d2bd45b753e0f267c892733ee7b1d4fd3693dade Mon Sep 17 00:00:00 2001
+From: Vaarlion <59558433+Vaarlion@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 23:28:45 +0100
+Subject: [PATCH] Scale custom cursors to the cursor theme size under X11
+
+On HiDPI screens under Linux, the plan cursors (move, rotate, resize,
+elevation, height, power, panning) and the colour pipette are much
+smaller than system cursors.
+
+SwingTools.createCustomCursor picks its 16 or 32 px image from
+Toolkit.getBestCursorSize(16, 16). The X11 toolkit answers 16 and shows
+cursor images in device pixels, ignoring sun.java2d.uiScale, while
+system cursors follow the cursor theme size (48 px at a 2x scale).
+
+Under X11, the cursor is now drawn at the cursor theme size given by the
+Gtk/CursorThemeSize XSETTING, or 16 px times the UI scale when it is
+unknown. Other toolkits keep their behaviour: macOS sizes cursor images
+in points.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../eteks/sweethome3d/swing/SwingTools.java   | 43 ++++++++++++++++++-
+ 1 file changed, 41 insertions(+), 2 deletions(-)
+
+diff --git a/src/com/eteks/sweethome3d/swing/SwingTools.java b/src/com/eteks/sweethome3d/swing/SwingTools.java
+index 61b4248..db8ce28 100644
+--- a/src/com/eteks/sweethome3d/swing/SwingTools.java
++++ b/src/com/eteks/sweethome3d/swing/SwingTools.java
+@@ -39,6 +39,7 @@ import java.awt.KeyboardFocusManager;
+ import java.awt.MouseInfo;
+ import java.awt.Point;
+ import java.awt.Rectangle;
++import java.awt.RenderingHints;
+ import java.awt.Stroke;
+ import java.awt.Toolkit;
+ import java.awt.Window;
+@@ -1043,12 +1044,37 @@ public class SwingTools {
+       return defaultCursor;
+     }
+     // Retrieve system cursor size
+-    Dimension cursorSize = Toolkit.getDefaultToolkit().getBestCursorSize(16, 16);
++    Toolkit toolkit = Toolkit.getDefaultToolkit();
++    Dimension cursorSize = toolkit.getBestCursorSize(16, 16);
+     URL cursorImageResource;
+     // If returned cursor size is 0, system doesn't support custom cursor
+     if (cursorSize.width == 0) {
+       return defaultCursor;
+     } else {
++      // The X11 toolkit shows custom cursors in device pixels, ignoring the UI scale
++      // (sun.java2d.uiScale > 1 under Linux) and the size of the cursor theme, so they look
++      // much smaller than system cursors on HiDPI screens: use the size of the cursor theme,
++      // or 16 pixels times the UI scale if it's unknown. Other toolkits are left alone,
++      // macOS sizes cursor images in points.
++      boolean scaledCursor = false;
++      if ("sun.awt.X11.XToolkit".equals(toolkit.getClass().getName())) {
++        int size = 0;
++        Object themeSize = toolkit.getDesktopProperty("gnome.Gtk/CursorThemeSize");
++        if (themeSize instanceof Integer) {
++          size = (Integer)themeSize;
++        } else {
++          double scale = GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice()
++              .getDefaultConfiguration().getDefaultTransform().getScaleX();
++          size = (int)Math.round(cursorSize.width * scale);
++        }
++        if (size > cursorSize.width) {
++          Dimension bestSize = toolkit.getBestCursorSize(size, size);
++          if (bestSize.width >= size && bestSize.height >= size) {
++            cursorSize = new Dimension(size, size);
++            scaledCursor = true;
++          }
++        }
++      }
+       // Use a different cursor image depending on system cursor size
+       if (cursorSize.width > 16) {
+         cursorImageResource = largeCursorImageUrl;
+@@ -1058,8 +1084,21 @@ public class SwingTools {
+       try {
+         // Read cursor image
+         BufferedImage cursorImage = ImageIO.read(cursorImageResource);
++        if (scaledCursor
++            && (cursorImage.getWidth() != cursorSize.width || cursorImage.getHeight() != cursorSize.height)) {
++          BufferedImage scaledImage = new BufferedImage(cursorSize.width, cursorSize.height, BufferedImage.TYPE_INT_ARGB);
++          Graphics2D g2D = scaledImage.createGraphics();
++          // Nearest neighbor keeps pixel art cursors sharp at integer scales
++          g2D.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
++              cursorSize.width % cursorImage.getWidth() == 0
++                  ? RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR
++                  : RenderingHints.VALUE_INTERPOLATION_BILINEAR);
++          g2D.drawImage(cursorImage, 0, 0, cursorSize.width, cursorSize.height, null);
++          g2D.dispose();
++          cursorImage = scaledImage;
++        }
+         // Create custom cursor from image
+-        return Toolkit.getDefaultToolkit().createCustomCursor(cursorImage,
++        return toolkit.createCustomCursor(cursorImage,
+             new Point(Math.min(cursorSize.width - 1, Math.round(cursorSize.width * xCursorHotSpot)),
+                       Math.min(cursorSize.height - 1, Math.round(cursorSize.height * yCursorHotSpot))),
+             cursorName);
+-- 
+2.56.1
+
